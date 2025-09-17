@@ -1,199 +1,161 @@
 'use strict';
 
 (function () {
-	const canvas = document.getElementById('stage');
-	const ctx = canvas.getContext('2d');
-	const statsEl = document.getElementById('stats');
+	const starsRoot = document.getElementById('stars');
+	const cursorEl = document.getElementById('cursor');
+	const taglineEl = document.getElementById('tagline');
+	const counterEl = document.getElementById('counter');
 
-	const RECT_PADDING = 20; // padding to draw the inner rectangle border
-	const RECT_LINE_WIDTH = 2;
-	const BALL_RADIUS = 10;
-	const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#fb923c', '#ffffff']; // red, blue, green, orange, white
-	const GRAVITY = 0.12;
-	const FRICTION = 0.999; // slight air drag
-	const BOUNCE = 0.98; // restitution on wall/ground bounce
-	const NUM_BALLS = 28;
-
-	/** Returns a random number in [min, max) */
 	function randomBetween(min, max) {
 		return Math.random() * (max - min) + min;
 	}
 
-	/** Create an array of ball objects */
-	function createBalls() {
-		const balls = [];
-		const innerLeft = RECT_PADDING + RECT_LINE_WIDTH + BALL_RADIUS;
-		const innerTop = RECT_PADDING + RECT_LINE_WIDTH + BALL_RADIUS;
-		const innerRight = canvas.width - RECT_PADDING - RECT_LINE_WIDTH - BALL_RADIUS;
-		const innerBottom = canvas.height - RECT_PADDING - RECT_LINE_WIDTH - BALL_RADIUS;
-
-		for (let i = 0; i < NUM_BALLS; i++) {
-			const color = COLORS[i % COLORS.length];
-			balls.push({
-				x: randomBetween(innerLeft, innerRight),
-				y: randomBetween(innerTop, innerBottom),
-				vx: randomBetween(-3, 3),
-				vy: randomBetween(-2, 2),
-				r: BALL_RADIUS,
-				color
-			});
-		}
-		return balls;
-	}
-
-	let balls = createBalls();
-
-	function drawBorder() {
-		ctx.save();
-		ctx.lineWidth = RECT_LINE_WIDTH;
-		ctx.strokeStyle = 'rgba(148, 163, 184, 0.6)';
-		ctx.strokeRect(RECT_PADDING, RECT_PADDING, canvas.width - RECT_PADDING * 2, canvas.height - RECT_PADDING * 2);
-		ctx.restore();
-	}
-
-	function updateBall(ball) {
-		ball.vx *= FRICTION;
-		ball.vy = ball.vy * FRICTION + GRAVITY;
-
-		ball.x += ball.vx;
-		ball.y += ball.vy;
-
-		const left = RECT_PADDING + RECT_LINE_WIDTH + ball.r;
-		const right = canvas.width - RECT_PADDING - RECT_LINE_WIDTH - ball.r;
-		const top = RECT_PADDING + RECT_LINE_WIDTH + ball.r;
-		const bottom = canvas.height - RECT_PADDING - RECT_LINE_WIDTH - ball.r;
-
-		if (ball.x < left) {
-			ball.x = left;
-			ball.vx = -ball.vx * BOUNCE;
-		}
-		if (ball.x > right) {
-			ball.x = right;
-			ball.vx = -ball.vx * BOUNCE;
-		}
-		if (ball.y < top) {
-			ball.y = top;
-			ball.vy = -ball.vy * BOUNCE;
-		}
-		if (ball.y > bottom) {
-			ball.y = bottom;
-			ball.vy = -Math.abs(ball.vy) * BOUNCE;
-		}
-	}
-
-	function drawBall(ball) {
-		ctx.beginPath();
-		ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
-		ctx.fillStyle = ball.color;
-		ctx.shadowColor = ball.color;
-		ctx.shadowBlur = 8;
-		ctx.fill();
-	}
-
-	// Resolve pairwise elastic collisions between balls of equal mass
-	function resolveCollisions() {
-		for (let i = 0; i < balls.length - 1; i++) {
-			for (let j = i + 1; j < balls.length; j++) {
-				const a = balls[i];
-				const b = balls[j];
-
-				const dx = b.x - a.x;
-				const dy = b.y - a.y;
-				const dist = Math.hypot(dx, dy);
-				const minDist = a.r + b.r;
-
-				if (dist === 0) {
-					// Prevent divide-by-zero by nudging slightly
-					b.x += 0.01;
-					continue;
-				}
-
-				if (dist < minDist) {
-					// Positional correction (split the overlap)
-					const nx = dx / dist;
-					const ny = dy / dist;
-					const overlap = (minDist - dist) * 0.5;
-					a.x -= nx * overlap;
-					a.y -= ny * overlap;
-					b.x += nx * overlap;
-					b.y += ny * overlap;
-
-					// Decompose velocities along normal and tangent
-					const tx = -ny;
-					const ty = nx;
-
-					const va_n = a.vx * nx + a.vy * ny;
-					const vb_n = b.vx * nx + b.vy * ny;
-					const va_t = a.vx * tx + a.vy * ty;
-					const vb_t = b.vx * tx + b.vy * ty;
-
-					// Elastic collision for equal masses: swap normal components
-					const va_n_after = vb_n;
-					const vb_n_after = va_n;
-
-					// Recompose velocities
-					a.vx = va_n_after * nx + va_t * tx;
-					a.vy = va_n_after * ny + va_t * ty;
-					b.vx = vb_n_after * nx + vb_t * tx;
-					b.vy = vb_n_after * ny + vb_t * ty;
-				}
+	// Persistent visitor counter (retro style)
+	(function initCounter() {
+		try {
+			const key = 'animagent_visits_v1';
+			const baseKey = 'animagent_base_v1';
+			let base = parseInt(localStorage.getItem(baseKey) || '', 10);
+			if (!Number.isFinite(base)) {
+				base = Math.floor(1000 + Math.random() * 9000); // 4-digit retro seed
+				localStorage.setItem(baseKey, String(base));
 			}
+			let visits = parseInt(localStorage.getItem(key) || '0', 10);
+			visits += 1;
+			localStorage.setItem(key, String(visits));
+			const total = base * 3 + visits; // arbitrary retro math ;)
+			if (counterEl) counterEl.textContent = 'Visitor #' + String(total).padStart(7, '0');
+		} catch (e) {
+			if (counterEl) counterEl.textContent = 'Visitor #0001337';
 		}
-	}
+	})();
 
-	function render() {
-		ctx.clearRect(0, 0, canvas.width, canvas.height);
-		drawBorder();
-		// 1) Integrate motion and handle wall collisions
-		for (let i = 0; i < balls.length; i++) {
-			updateBall(balls[i]);
+	// Typewriter tagline
+	(function typewriter() {
+		const phrases = [
+			"Animation is the interface.",
+			"From pixels to power chords.",
+			"Flash spirit. Future engine.",
+			"Click. Woosh. Wow."
+		];
+		let index = 0;
+		let char = 0;
+		let direction = 1; // 1 typing, -1 deleting
+		let pause = 0;
+
+		function tick() {
+			if (!taglineEl) return;
+			if (pause > 0) { pause--; return; }
+			const current = phrases[index];
+			char += direction;
+			if (char <= 0) {
+				char = 0;
+				direction = 1;
+				index = (index + 1) % phrases.length;
+			}
+			if (char >= current.length) {
+				direction = -1;
+				pause = 20; // brief hold when full
+			}
+			taglineEl.textContent = current.slice(0, Math.max(0, char)) + (char % 2 === 0 ? '_' : '');
 		}
-		// 2) Resolve ball-ball collisions
-		resolveCollisions();
-		// 3) Draw
-		for (let i = 0; i < balls.length; i++) {
-			drawBall(balls[i]);
+		setInterval(tick, 60);
+	})();
+
+	// Starfield generator + gentle drift
+	(function starfield() {
+		if (!starsRoot) return;
+		const starCount = Math.round(window.innerWidth * window.innerHeight / 18000); // density-based
+		const stars = [];
+		for (let i = 0; i < starCount; i++) {
+			const s = document.createElement('div');
+			s.className = 'star';
+			const x = Math.random() * 100;
+			const y = Math.random() * 100;
+			const z = Math.random(); // parallax factor
+			s.style.left = x + 'vw';
+			s.style.top = y + 'vh';
+			s.style.opacity = String(0.4 + z * 0.6);
+			s.style.transform = 'scale(' + (0.6 + z * 1.2) + ')';
+			starsRoot.appendChild(s);
+			stars.push({ el: s, x, y, z });
 		}
-		if (statsEl) statsEl.textContent = `balls: ${balls.length}`;
-		requestAnimationFrame(render);
-	}
 
-	// Resize handler: maintain device pixel ratio for crispness
-	function resizeCanvasToDisplaySize() {
-		const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
-		const displayWidth = canvas.clientWidth;
-		const displayHeight = canvas.clientHeight;
-		const needResize = canvas.width !== Math.round(displayWidth * dpr) || canvas.height !== Math.round(displayHeight * dpr);
-		if (needResize) {
-			canvas.width = Math.round(displayWidth * dpr);
-			canvas.height = Math.round(displayHeight * dpr);
-			// Reinitialize balls to stay within new bounds
-			balls = createBalls();
+		let t = 0;
+		function animate() {
+			t += 0.0015;
+			for (let i = 0; i < stars.length; i++) {
+				const star = stars[i];
+				star.x -= 0.01 * (0.4 + star.z);
+				if (star.x < -2) star.x = 102;
+				const twinkle = 0.5 + 0.5 * Math.sin(t * (2 + star.z * 4) + i);
+				star.el.style.left = star.x + 'vw';
+				star.el.style.opacity = String(0.3 + twinkle * 0.7);
+			}
+			requestAnimationFrame(animate);
 		}
-	}
+		animate();
+	})();
 
-	function onResize() {
-		resizeCanvasToDisplaySize();
-	}
+	// Neon cursor + sparkles
+	(function cursor() {
+		if (!cursorEl) return;
+		let x = window.innerWidth / 2;
+		let y = window.innerHeight / 2;
+		let vx = 0, vy = 0;
+		let tx = x, ty = y;
+		let lastSpark = 0;
 
-	window.addEventListener('resize', onResize);
-	resizeCanvasToDisplaySize();
-	render();
+		function spawnSpark(px, py) {
+			const s = document.createElement('div');
+			s.style.position = 'fixed';
+			s.style.left = px + 'px';
+			s.style.top = py + 'px';
+			s.style.width = '6px';
+			s.style.height = '6px';
+			s.style.borderRadius = '50%';
+			s.style.pointerEvents = 'none';
+			s.style.background = 'radial-gradient(circle, #fff, #f0f, #00ffff)';
+			s.style.boxShadow = '0 0 10px #0ff, 0 0 18px #f0f';
+			s.style.opacity = '0.9';
+			document.body.appendChild(s);
+			const dx = randomBetween(-1, 1);
+			const dy = randomBetween(-1, 1);
+			let life = 24 + Math.random() * 12;
+			function tick() {
+				life--;
+				px += dx * 2;
+				py += dy * 2;
+				s.style.left = px + 'px';
+				s.style.top = py + 'px';
+				s.style.opacity = String(Math.max(0, life / 36));
+				if (life > 0) requestAnimationFrame(tick); else s.remove();
+			}
+			requestAnimationFrame(tick);
+		}
 
-	// Click to add a ball with a random color
-	canvas.addEventListener('click', (e) => {
-		const rect = canvas.getBoundingClientRect();
-		const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
-		const x = (e.clientX - rect.left) * dpr;
-		const y = (e.clientY - rect.top) * dpr;
-		balls.push({
-			x,
-			y,
-			vx: randomBetween(-3, 3),
-			vy: randomBetween(-2, 2),
-			r: BALL_RADIUS,
-			color: COLORS[Math.floor(Math.random() * COLORS.length)]
+		document.addEventListener('mousemove', (e) => {
+			tx = e.clientX;
+			ty = e.clientY;
+			const now = performance.now();
+			if (now - lastSpark > 35) {
+				spawnSpark(tx, ty);
+				lastSpark = now;
+			}
 		});
-		if (statsEl) statsEl.textContent = `balls: ${balls.length}`;
-	});
+
+		document.addEventListener('click', (e) => {
+			for (let i = 0; i < 16; i++) spawnSpark(e.clientX, e.clientY);
+		});
+
+		function animate() {
+			vx += (tx - x) * 0.2;
+			vy += (ty - y) * 0.2;
+			vx *= 0.6; vy *= 0.6;
+			x += vx; y += vy;
+			cursorEl.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%, -50%)';
+			requestAnimationFrame(animate);
+		}
+		animate();
+	})();
 })();
